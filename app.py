@@ -11,8 +11,8 @@ from pathlib import Path
 from uuid import uuid4
 
 import streamlit as st
-from google import genai
-from google.genai import types
+from pedagogical_rules import add_pedagogical_rules, rules_digest
+from openai_backend import make_client as make_openai_client, generate_content
 
 from book_reader import book_reader
 from tutor_core import (
@@ -36,9 +36,9 @@ def secret(name: str, default=None):
         return os.environ.get(name, default)
 
 
-API_KEY = secret("GEMINI_API_KEY")
-MODEL = str(secret("GEMINI_MODEL", "gemini-3.5-flash-lite"))
-THINKING = str(secret("GEMINI_THINKING_LEVEL", "low")).lower()
+API_KEY = secret("OPENAI_API_KEY")
+MODEL = str(secret("OPENAI_MODEL", "gpt-6-luna"))
+THINKING = str(secret("OPENAI_REASONING_EFFORT", "medium")).lower()
 if THINKING not in {"minimal", "low", "medium", "high"}:
     THINKING = "low"
 
@@ -55,7 +55,7 @@ except BookError as exc:
     st.stop()
 
 if not API_KEY:
-    st.error("V Streamlit Secrets chýba GEMINI_API_KEY. Bez kľúča nie je možné spustiť AI výklad ani diskusiu.")
+    st.error("V Streamlit Secrets chýba OPENAI_API_KEY. Bez kľúča nie je možné spustiť AI výklad ani diskusiu.")
     st.stop()
 
 
@@ -66,10 +66,7 @@ def get_index(path: str):
 
 @st.cache_resource(show_spinner=False)
 def get_client(api_key: str):
-    return genai.Client(
-        api_key=api_key,
-        http_options=types.HttpOptions(timeout=35000, retry_options=types.HttpRetryOptions(attempts=1)),
-    )
+    return make_openai_client(api_key, 120000)
 
 
 idx = get_index(str(BASE / "frege_texty.json"))
@@ -82,15 +79,11 @@ CORPUS_HASH = hashlib.sha256(json.dumps(corpus, ensure_ascii=False, sort_keys=Tr
 
 def query_model(system: str, prompt: str, final: bool = False) -> str:
     # Webové vyhľadávanie ani iné externé nástroje modelu neposkytujeme.
-    config = types.GenerateContentConfig(
-        system_instruction=system,
-        thinking_config=types.ThinkingConfig(thinking_level=THINKING),
-        max_output_tokens=3300 if final else 2300,
-    )
-    response = client.models.generate_content(model=MODEL, contents=prompt, config=config)
+    config = None
+    response = generate_content(client, model=MODEL, contents=prompt, system=system, max_output_tokens=5500 if final else 3800, reasoning_effort=THINKING)
     answer = (response.text or "").strip()
     if not answer:
-        raise RuntimeError("Gemini vrátil prázdnu odpoveď.")
+        raise RuntimeError("OpenAI vrátil prázdnu odpoveď.")
     return answer
 
 
@@ -127,6 +120,11 @@ Pri 20. študentskom vstupe odpovedz a poskytni kritické zhodnotenie dialógu:
 argumentačné silné stránky, problematické body, možný posun a otvorené otázky.
 Na 20. kroku už nekladieš novú otázku. Nevymýšľaj si študentove názory.
 """
+
+# Rovnaké verziované pravidlá pre všetkých 11 tútorov; odborný prompt zostáva zachovaný.
+EXPLANATION_RULES = add_pedagogical_rules(EXPLANATION_RULES, "explanation")
+DIALOGUE_RULES = add_pedagogical_rules(DIALOGUE_RULES, "dialogue")
+RULES_DIGEST = rules_digest()
 
 
 def init_state():
@@ -191,7 +189,7 @@ def explain(identifier: str):
         return
     try:
         with st.spinner("Tútor pripravuje výklad…"):
-            answer = shared_explanation(identifier, CORPUS_HASH, MODEL, THINKING)
+            answer = shared_explanation(identifier, CORPUS_HASH + RULES_DIGEST, MODEL, THINKING)
     except Exception as exc:
         st.session_state.explanation = ""
         st.session_state.explanation_error = api_error_message(exc, MODEL)
@@ -297,7 +295,7 @@ with right:
     if st.session_state.explanation_error and st.session_state.selected_id:
         st.error(st.session_state.explanation_error)
         if "429" in st.session_state.explanation_error:
-            st.markdown("[Skontrolovať kvóty Gemini](https://aistudio.google.com/rate-limit)")
+            st.markdown("[Skontrolovať kvóty OpenAI](https://aistudio.google.com/rate-limit)")
         if st.button("Skúsiť výklad znova", width="stretch"):
             explain(st.session_state.selected_id)
             st.rerun()

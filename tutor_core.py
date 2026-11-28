@@ -183,13 +183,13 @@ def api_error_message(exc: Exception, model: str = "") -> str:
     text = str(exc)
     tag = f" (model: {model})" if model else ""
     if code == 429 or "429" in text or "RESOURCE_EXHAUSTED" in text.upper():
-        return f"Gemini API hlási prekročenie alebo nulovú kvótu (429){tag}. Otázka sa nezapočítala. Skontrolujte kvóty projektu v Google AI Studio."
+        return f"OpenAI API hlási prekročenie alebo nulovú kvótu (429){tag}. Otázka sa nezapočítala. Skontrolujte kvóty projektu v OpenAI API dashboard."
     if code == 404 or "404" in text:
-        return f"Zvolený model nie je dostupný (404){tag}. Overte GEMINI_MODEL v Streamlit Secrets."
+        return f"Zvolený model nie je dostupný (404){tag}. Overte OPENAI_MODEL v Streamlit Secrets."
     if code in (401, 403) or "401" in text or "403" in text:
-        return "Nesprávny alebo nepovolený Gemini API kľúč (401/403). Skontrolujte Streamlit Secrets."
+        return "Nesprávny alebo nepovolený OpenAI API kľúč (401/403). Skontrolujte Streamlit Secrets."
     if code == 503 or "503" in text:
-        return "Gemini API je dočasne nedostupné (503). Otázku môžete zopakovať."
+        return "OpenAI API je dočasne nedostupné (503). Otázku môžete zopakovať."
     return f"Požiadavka sa nepodarila ({type(exc).__name__}). Detail je dostupný v serverových logoch."
 
 
